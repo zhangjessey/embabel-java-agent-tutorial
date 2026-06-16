@@ -58,6 +58,3 @@ failsafe-reports/
 *.swp
 *.swo
 *~
-
-# Embabel specific
-embabel-agent-api/src/main/resources/mcp/**

@@ -1,82 +1,83 @@
-# Weather Agent Demo
+# Embabel Java Agent Tutorial — Market Research Agent
 
-![Build](https://github.com/your-username/embabel01/actions/workflows/maven.yml/badge.svg)
+[![Build](https://github.com/zhangjessey/embabel-java-agent-tutorial/actions/workflows/maven.yml/badge.svg)](https://github.com/zhangjessey/embabel-java-agent-tutorial/actions/workflows/maven.yml)
+![Java](https://img.shields.io/badge/java_21-%23ED8B00.svg?style=flat&logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/spring_boot_3.5-%236DB33F.svg?style=flat&logo=spring&logoColor=white)
+![License](https://img.shields.io/badge/license-Apache_2.0-blue.svg)
 
-![Java](https://img.shields.io/badge/java-%23ED8B00.svg?style=for-the-badge&logo=openjdk&logoColor=white) 
-![Spring](https://img.shields.io/badge/spring-%236DB33F.svg?style=for-the-badge&logo=spring&logoColor=white) 
-![Apache Maven](https://img.shields.io/badge/Apache%20Maven-C71A36?style=for-the-badge&logo=Apache%20Maven&logoColor=white)
+A multi-step AI agent that generates market research reports, built with the
+[Embabel](https://github.com/embabel/embabel-agent) framework. The Supervisor
+planner automatically orchestrates data gathering and report compilation.
 
-A weather query agent built with the [Embabel framework](https://github.com/embabel/embabel-agent).
+## How It Works
 
-## Features
+```mermaid
+flowchart LR
+    Input[/"自然语言输入"/] --> Parse[parseInput<br/>LLM 提取主题+竞品]
+    Parse --> MR[generateMarketDataRequest<br/>纯数据映射]
+    Parse --> CR[generateCompetitorAnalysisRequest<br/>纯数据映射]
+    Parse --> RR[generateReportRequest<br/>纯数据映射]
+    MR --> Gather[gatherMarketData<br/>LLM 采集市场数据]
+    CR --> Analyze[analyzeCompetitors<br/>LLM 分析竞品]
+    Gather --> Compile
+    Analyze --> Compile
+    RR --> Compile[compileReport<br/>LLM 汇编最终报告]
+    Compile --> Output[/"FinalReport"/]
+```
 
-- Extracts city name from user input using LLM
-- Retrieves geographic coordinates using OpenWeather Geocoding API
-- Fetches weather data using OpenWeather Weather API
-- Generates friendly weather responses using LLM
-
-## Requirements
-
-- Java 21+
-- Maven 3.8+
-- OpenWeather API Key (free tier available)
-- DeepSeek API Key (for LLM)
+1. **`parseInput`** — one LLM call extracts research topic and competitor names from natural language
+2. **`generate*Request`** — zero LLM calls, pure data mapping from parsed input
+3. **`gatherMarketData` / `analyzeCompetitors`** — two parallel LLM calls collect market data and competitor strengths
+4. **`compileReport`** — assembles all collected data into a final report
 
 ## Quick Start
 
-### 1. Set Environment Variables
+### Prerequisites
+
+- Java 21+
+- Maven 3.9+
+- [DeepSeek API Key](https://platform.deepseek.com/)
+
+### Run
 
 ```bash
-export OPENWEATHER_API_KEY=your-openweather-api-key
-export DEEPSEEK_API_KEY=your-deepseek-api-key
-```
-
-Or create a `.env` file:
-
-```env
-OPENWEATHER_API_KEY=your-openweather-api-key
-DEEPSEEK_API_KEY=your-deepseek-api-key
-```
-
-### 2. Run the Application
-
-```bash
+export DEEPSEEK_API_KEY=sk-your-key-here
 ./mvnw spring-boot:run
 ```
 
-### 3. Use the Agent
+When the interactive shell starts:
 
-When the shell starts, you can query weather:
-
+```text
+shell:>x "分析中国新能源汽车市场，对比比亚迪、蔚来、小鹏"
 ```
-x "What's the weather like in London?"
+
+### Test
+
+```bash
+./mvnw test
 ```
 
 ## Project Structure
 
 ```
-embabel01/
-├── src/main/java/com/example/embabel01/
+embabel-java-agent-tutorial/
+├── src/main/java/com/example/embabel/
 │   ├── agent/
-│   │   └── WeatherAgent.java      # Main weather agent
-│   ├── config/
-│   │   └── RestTemplateConfig.java # RestTemplate configuration
-│   └── Embabel01Application.java   # Spring Boot entry point
+│   │   └── MarketResearchAgent.java     # Agent with Supervisor planner
+│   └── EmbabelApplication.java          # Spring Boot entry point
 ├── src/main/resources/
-│   └── application.yml             # Application configuration
-├── src/test/                       # Unit and integration tests
-└── pom.xml                         # Maven configuration
+│   └── application.yml                  # Embabel + LLM configuration
+├── src/test/                            # Unit tests
+├── .github/workflows/maven.yml          # CI pipeline
+├── pom.xml
+└── README.md
 ```
 
 ## Configuration
 
-### application.yml
+**`application.yml`** — set your default LLM and API key:
 
 ```yaml
-spring:
-  application:
-    name: embabel-agent-app
-
 embabel:
   models:
     default-llm: deepseek-chat
@@ -85,40 +86,21 @@ embabel:
       models:
         deepseek:
           api-key: ${DEEPSEEK_API_KEY}
-
-openweather:
-  api:
-    key: ${OPENWEATHER_API_KEY}
 ```
 
-## Testing
+## Key Design Decisions
 
-### Run All Tests
+**Why separate request types?** `MarketDataRequest`, `CompetitorAnalysisRequest`, and
+`ReportRequest` are distinct record types so the Supervisor planner can statically
+analyze producer-consumer dependencies and orchestrate the execution plan correctly.
 
-```bash
-./mvnw test
-```
-
-### Unit Tests
-
-Unit tests use Embabel's `FakeOperationContext` to test agent actions without calling actual LLMs or APIs.
-
-### Integration Tests
-
-Integration tests test the complete agent workflow with mocked LLM responses.
-
-## Technology Stack
-
-- **Framework**: Spring Boot 3.5.13
-- **Agent Framework**: Embabel 0.3.5
-- **LLM Provider**: DeepSeek
-- **Weather API**: OpenWeatherMap
-- **HTTP Client**: Spring RestTemplate
+**Why only one LLM call for parsing?** `parseInput` produces `ParsedInput` once, and
+three downstream mapping actions (`generate*Request`) consume it with zero LLM overhead.
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit issues and pull requests.
+Issues and pull requests are welcome!
 
 ## License
 
-This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENSE) file for details.
+[Apache 2.0](LICENSE)
