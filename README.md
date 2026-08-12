@@ -1,33 +1,53 @@
-# 智能保险平台 — Embabel Java Agent 教程项目
+# Embabel Java Agent 入门教程 — 订单处理演示
 
 ![Java](https://img.shields.io/badge/java-%23ED8B00.svg?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring](https://img.shields.io/badge/spring-%236DB33F.svg?style=for-the-badge&logo=spring&logoColor=white)
 ![Apache Maven](https://img.shields.io/badge/Apache%20Maven-C71A36?style=for-the-badge&logo=Apache%20Maven&logoColor=white)
 
-基于 [Embabel 框架](https://github.com/embabel/embabel-agent) 构建的智能保险平台，演示多 Agent 协作、LLM 驱动决策、RAG 知识检索和安全防护等核心能力。
+基于 [Embabel Agent 框架](https://github.com/embabel/embabel-agent) 的入门演示 — 用最少代码展示如何提交一个订单请求，并由 Agent 自动完成订单创建、用户校验、订单处理的全流程。
 
-## 功能特性
+## 演示场景
 
-- **核保 Agent（UnderwritingAgent）** — LLM 提取车辆信息 → 客户/车辆查找 → 风险评分 → 自动路由（批准/转人工/拒绝）
-- **理赔 Agent（ClaimsAgent）** — 保单校验 → LLM 事故提取 → 欺诈评分 → 自动路由（批准/拒绝/人工审核）
-- **AI 客服 Agent（ChatbotAgent）** — 基于 Lucene RAG 的保险知识问答，Agentic RAG（先搜后答）
-- **多 Agent 协作** — 核保 → 支付 → 理赔完整业务生命周期
-- **安全防护（Guardrails）** — Spring Security + Embabel Guardrails 输入校验
-- **缓存机制** — LLM 响应缓存 + RAG 搜索缓存
+用户提交一个订单请求，Agent 自动完成：
 
-## 技术栈
+```
+提交请求 → 创建订单 → 校验用户 → 完成处理
+```
 
-| 组件 | 技术 |
-|------|------|
-| 框架 | Spring Boot 3.4.0 |
-| Agent 框架 | Embabel 0.3.5 |
-| LLM 提供商 | DeepSeek（deepseek-chat / deepseek-reasoner） |
-| 数据库 | H2（内存模式，开箱即用） |
-| RAG 引擎 | Embabel Lucene（BM25 全文检索）+ Apache Tika（文档解析） |
-| 安全 | Spring Security + HTTP Basic 认证 + 角色层级权限 |
-| API 文档 | SpringDoc OpenAPI（Swagger UI） |
-| 可观测性 | Spring Boot Actuator + Micrometer Prometheus + OpenTelemetry Langfuse |
-| 测试 | Embabel FakeOperationContext（无 LLM 调用的集成测试） |
+三个 Action 通过 GOAP 规划器自动编排执行，无需手动控制流程。
+
+## 代码概览
+
+```java
+@Agent(description = "订单处理代理")
+public class OrderProcessingJava {
+
+    // 条件：订单已创建
+    @Condition(cost = 0.1)
+    public boolean orderCreated(Order order) { return order != null; }
+
+    // 条件：用户已验证
+    @Condition(cost = 0.2)
+    public boolean userVerified(User user) { return user != null && user.verified(); }
+
+    // 条件：订单就绪（订单 + 用户都准备好）
+    @Condition(cost = 0.3)
+    public boolean orderReady(Order order, User user) { return order != null && userVerified(user); }
+
+    // 动作 1：根据用户输入创建订单
+    @Action(post = {"orderCreated"})
+    public Order createOrder(UserInput userInput, OperationContext context) { ... }
+
+    // 动作 2：校验用户身份
+    @Action(post = {"orderReady"})
+    public User verifyUser(Order order) { ... }
+
+    // 目标：订单处理完成
+    @AchievesGoal(description = "订单已处理完成")
+    @Action(pre = {"orderReady"})
+    public ProcessedOrder finishOrder(Order order, User user) { ... }
+}
+```
 
 ## 快速开始
 
@@ -35,164 +55,93 @@
 
 - Java 21+
 - Maven 3.8+
-- DeepSeek API Key
 
-### 1. 设置 API Key
-
-```bash
-export DEEPSEEK_API_KEY=your-deepseek-api-key
-```
-
-### 2. 启动应用
+### 克隆项目
 
 ```bash
-./mvnw spring-boot:run
+git clone <repository-url>
+cd embabel-java-agent-tutorial
 ```
 
-应用默认在 `http://localhost:8080` 启动，使用 H2 内存数据库，启动时自动初始化测试数据。
-
-### 3. 体验 Agent
-
-应用启动后进入 Embabel Shell 模式，直接输入自然语言即可调用 Agent：
-
-```
-# 核保：描述你的车辆和保险需求
-我要给京A12345的Toyota RAV4投保，userId=user
-
-# 理赔：提交理赔申请
-policy=POL-001 description=停车场被刮蹭 amount=5000 userId=user
-
-# 客服：询问保险知识
-什么是综合险？理赔流程是怎样的？
-```
-
-### 4. REST API
-
-也可以通过 REST API 调用（需要 HTTP Basic 认证）：
-
-```bash
-# 核保请求
-curl -u user:password -X POST http://localhost:8080/api/insurance/underwrite \
-  -H "Content-Type: application/json" \
-  -d '{"content": "我要给京A12345的Toyota RAV4投保，userId=user"}'
-
-# 理赔请求
-curl -u user:password -X POST http://localhost:8080/api/insurance/claim \
-  -H "Content-Type: application/json" \
-  -d '{"content": "policy=POL-001 description=停车场被刮蹭 amount=5000 userId=user"}'
-```
-
-Swagger UI：`http://localhost:8080/swagger-ui.html`（免认证访问）
-
-### 5. 测试用户
-
-| 用户名 | 密码 | 角色 | 权限 |
-|--------|------|------|------|
-| `user` | `password` | USER | 聊天、查看保单 |
-| `underwriter` | `underwriter` | UNDERWRITER | 核保处理、审批报价 |
-| `claims` | `claims` | CLAIMS | 理赔处理、审核理赔单 |
-| `admin` | `admin` | ADMIN | 全部权限 |
-
-## 项目结构
-
-```
-src/main/java/com/example/embabel/
-├── agent/
-│   ├── UnderwritingAgent.java    # 核保 Agent（Utility 规划 + @State 分类）
-│   ├── ClaimsAgent.java          # 理赔 Agent（Utility 规划 + @State 分类）
-│   └── ChatbotAgent.java         # AI 客服 Agent（Agentic RAG）
-├── config/
-│   ├── CacheConfiguration.java   # 缓存配置
-│   ├── DataInitializer.java      # 测试数据初始化
-│   ├── DocumentIngestionRunner.java  # 启动时 RAG 文档摄入
-│   ├── GuardrailConfiguration.java   # Embabel Guardrails 配置
-│   ├── OpenApiConfig.java        # Swagger 配置
-│   ├── RagConfiguration.java     # Lucene RAG 引擎配置
-│   └── SecurityConfig.java       # Spring Security 配置
-├── controller/
-│   ├── ChatController.java       # 聊天 API
-│   ├── InsuranceController.java  # 核保/理赔 API
-│   └── RagAdminController.java   # RAG 管理 API
-├── dto/                          # 数据传输对象
-├── entity/                       # JPA 实体（Customer、Policy、Claim、Quote、Vehicle）
-├── guardrail/                    # Embabel Guardrail 实现
-├── repository/                   # Spring Data JPA 仓库
-├── service/
-│   ├── AgentService.java         # Agent 编排服务（核保/理赔/支付流程）
-│   ├── CacheService.java         # 缓存管理
-│   ├── ChatService.java          # 聊天编排服务
-│   ├── DataService.java          # 数据查询服务
-│   ├── LlmSelectionService.java  # LLM 模型选择（fast/balanced/powerful）
-│   ├── PaymentService.java       # 支付服务
-│   ├── PolicyService.java        # 保单查询服务
-│   ├── PremiumCalculationService.java  # 保费计算
-│   └── RiskCalculationService.java     # 风险评分
-└── EmbabelApplication.java       # Spring Boot 入口
-
-src/test/java/com/example/embabel/
-├── integration/                  # 集成测试（FakeOperationContext，无 LLM 调用）
-│   ├── UnderwritingAgentIntegrationTest.java
-│   ├── ClaimsAgentIntegrationTest.java
-│   ├── ChatbotAgentIntegrationTest.java
-│   └── MultiAgentE2EIntegrationTest.java
-└── e2e/                          # E2E 测试（需要真实 LLM）
-```
-
-## 可观测性（可选）
-
-项目内置了完整的可观测性支持，默认关闭以保持快速启动体验。
-
-### 快速开启 Prometheus + Actuator
-
-1. 编辑 `pom.xml`：取消 `spring-boot-starter-actuator` 和 `micrometer-registry-prometheus` 依赖的注释
-2. 编辑 `src/main/resources/application.yml`：
-   - 将 `embabel.observability.enabled` 改为 `true`
-   - 取消 `management` 段注释
-
-启动后即可访问：
-- `http://localhost:8080/actuator/health` — 健康检查
-- `http://localhost:8080/actuator/metrics` — 应用指标
-- `http://localhost:8080/actuator/prometheus` — Prometheus 格式指标
-
-### 开启 Langfuse（LLM 调用追踪）
-
-在 Prometheus 基础上：
-
-1. 编辑 `pom.xml`：取消 `opentelemetry-exporter-langfuse` 依赖的注释
-2. 设置 Langfuse 环境变量：
-
-```bash
-export LANGFUSE_PUBLIC_KEY=pk-xxx
-export LANGFUSE_SECRET_KEY=sk-xxx
-```
-
-启动本地 Langfuse（Docker）：
-
-```bash
-docker run -p 3000:3000 -e LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES=true langfuse/langfuse:latest
-```
-
-> 或使用 [Langfuse Cloud](https://cloud.langfuse.com/)，将 `management.langfuse.endpoint` 改为云版地址。
-
-## 测试
-
-### 运行全部测试
+### 运行测试
 
 ```bash
 ./mvnw test
 ```
 
-### 集成测试（无需 API Key）
+测试会启动 Spring Boot 应用，通过 `AgentInvocation` API 提交一个订单请求，验证 Agent 是否正确完成订单处理全流程。
 
-集成测试使用 Embabel 的 `FakeOperationContext` 模拟 LLM 响应，无需真实 API 调用，覆盖完整的 Agent 工作流。
+## 执行链路详解
 
-### E2E 测试（需要 DeepSeek API Key）
+以用户输入 `user-456 我要下单` 为例，GOAP 规划器的完整推理过程：
 
-```bash
-export DEEPSEEK_API_KEY=your-key
-./mvnw test -Pe2e
+### 步骤 1：用户输入
+
+用户输入 `user-456 我要下单`，系统将用户输入作为 `UserInput` 对象自动添加到 Blackboard 中，此时 Blackboard 内容为 `[0] UserInput("user-456 我要下单")`，目标设定为"订单已处理完成"。
+
+### 步骤 2：初始规划
+
+规划器开始分析当前 Blackboard 状态（只有 `UserInput`），并检查所有可用的 Action、Condition 和 Goal。规划器优先评估低成本的 Condition：`hasUserInput`（cost=0.0）确认成立。
+
+接着，规划器通过分析 Action 的输入/输出类型依赖关系，自动生成执行计划：`[createOrder → verifyUser → finishOrder]`。
+
+### 步骤 3：执行第一个 Action
+
+规划器选择执行 `createOrder` Action，该 Action 的输入来自 Blackboard[0] 的 `UserInput` 对象。执行后，`createOrder` 输出 `Order("ORDER-123", "user-456")` 对象，该对象被自动添加到 Blackboard。
+
+同时，由于 `post = {"orderCreated"}`，`orderCreated` Condition 被标记为成立。注意：此时 `orderReady` 尚未成立，因为 `User` 还不存在。
+
+此时 Blackboard 内容为 `[0] UserInput, [1] Order`。
+
+### 步骤 4：重规划（状态已改变）
+
+由于 Blackboard 状态发生了变化（新增了 `Order` 对象），规划器触发重规划机制。规划器重新评估 Condition：`orderCreated`（cost=0.1）成立，`hasUserInput`（cost=0.0）仍然成立。
+
+规划器发现 `createOrder` 已执行完成，因此更新 Plan 为：`[verifyUser → finishOrder]`。
+
+### 步骤 5：执行第二个 Action
+
+规划器选择执行 `verifyUser` Action，该 Action 的输入来自 Blackboard[1] 的 `Order` 对象。执行后，`verifyUser` 输出 `User("user-456", true)` 对象，该对象被自动添加到 Blackboard。
+
+同时，由于 `post = {"orderReady"}`，`orderReady` Condition 被标记为成立（此时 `Order` 和 `User` 均已就绪）。
+
+此时 Blackboard 内容为 `[0] UserInput, [1] Order, [2] User`。
+
+### 步骤 6：重规划（检查前置条件）
+
+由于 Blackboard 状态再次发生变化（新增了 `User` 对象），规划器再次触发重规划机制。规划器检查 `finishOrder` 的前置条件 `pre = {"orderReady"}`，评估 `orderReady` Condition（cost=0.3），确认条件已满足，因此更新 Plan 为：`[finishOrder]`。
+
+### 步骤 7：执行第三个 Action（达成 Goal！）
+
+规划器选择执行 `finishOrder` Action，该 Action 的输入来自 Blackboard[1] 的 `Order` 对象和 Blackboard[2] 的 `User` 对象。执行后，`finishOrder` 输出 `ProcessedOrder("ORDER-123")` 对象，该对象被自动添加到 Blackboard。
+
+由于该 Action 带有 `@AchievesGoal` 注解，目标"订单已处理完成"标记为达成！
+
+## 项目结构
+
 ```
+src/main/java/com/example/embabel/
+  EmbabelApplication.java      # Spring Boot 启动类
+  OrderProcessingJava.java     # Agent 定义（Domain Model、Condition、Action、Goal）
+
+src/test/java/com/example/embabel/agent/
+  OrderProcessingJavaTest.java # E2E 测试：提交订单请求 → 验证处理结果
+```
+
+## 技术栈
+
+| 组件 | 技术 |
+|------|------|
+| 框架 | Spring Boot 3.5.13 |
+| Agent 框架 | Embabel 0.3.5 |
+| 测试 | Embabel AgentInvocation + JUnit 5 |
+
+## 关键设计原则
+
+> **每个 `@Action(post = ...)` 声明的 postcondition 必须在当前动作执行后真实成立。** 不能声明一个需要后续动作才能满足的条件，否则 GOAP 规划器会检测到 WorldState 不一致。
+
+本例中 `orderReady`（订单 + 用户都就绪）的正确归属是 `verifyUser`，而非 `createOrder`。因为 `createOrder` 执行后仅有 Order，User 尚未创建，此时 `orderReady` 并不成立。
 
 ## 许可
 
-本项目基于 Apache 2.0 许可开源 - 详见 [LICENSE](LICENSE) 文件。
+本项目基于 Apache 2.0 许可开源 — 详见 [LICENSE](LICENSE) 文件。
